@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "MCP server that keeps long tool output out of a coding agent's context."
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.143.0",
+    "fastapi>=0.165.0",
     "httpx>=0.28.1",
     "langchain-core>=1.6.9",
     "langchain-openai>=1.7.0",
