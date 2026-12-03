@@ -1,8 +1,14 @@
 # Saturn MCP
 
-<img src="apps/web/public/logo.png" alt="Saturn" width="96" />
+How do you keep long test logs and file output out of a coding session?
 
-Saturn is an MCP server that keeps long tool output out of a coding agent's context. It is for anyone who runs an agent such as Claude Code or Codex against a real codebase and watches test logs, lint reports, and file dumps eat the context window.
+Saturn is a local Model Context Protocol (MCP) server. It returned 98.9% fewer bytes across completed provisional evaluations with nonempty raw output.
+
+Saturn stores full output locally and returns a short digest with a reference to the stored output.
+
+From the project root, run `uv run --no-project python scripts/setup.py`.
+
+![Saturn dashboard on a fresh local setup](docs/images/dashboard-demo.png)
 
 ## What problem it solves
 
@@ -377,9 +383,9 @@ Run these commands from the project root:
 
 | Task | Command |
 |---|---|
-| Guided dependency setup | `python scripts/setup.py` |
-| Unattended dependency setup | `python scripts/setup.py --yes` |
-| Lint, types, tests, build, architecture, and isolated startup | `python scripts/check.py` |
+| Guided dependency setup | `uv run --no-project python scripts/setup.py` |
+| Unattended dependency setup | `uv run --no-project python scripts/setup.py --yes` |
+| Lint, types, tests, build, architecture, and isolated startup | `uv run --no-project python scripts/check.py` |
 | Foreground service | `uv run --project services/saturn --no-sync saturn serve` |
 | Run the complete benchmark contract | `uv run --project services/saturn --no-sync python -m bench run --provisional` |
 | Run internal timing and profiling-cost schedules | `uv run --project services/saturn --no-sync python -m bench internal --provisional` |
@@ -390,6 +396,9 @@ Run these commands from the project root:
 | Development topic | Detail |
 |---|---|
 | Repository | Develop and test in this repository. Keep local project notes in `private/`, which Git ignores |
+| Change tracking | Record proposed changes and defects in GitHub Issues. Record released changes in the [changelog](CHANGELOG.md) |
+| Product contracts | See the [requirements](docs/REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [API](docs/API.md), and [security](docs/SECURITY.md) |
+| Dependency updates | Dependabot checks the Python service, web dashboard, and GitHub Actions monthly |
 | Frontend | The Vite server forwards `/api` to port 9000. Browser developer tools inspect requests and console errors |
 | API docs | `http://127.0.0.1:9000/api/docs` while Saturn runs |
 | Development data | Use a separate `SATURN_HOME` under `var/`, with the same home for administration commands. Stop that service before removing its home |
@@ -402,10 +411,10 @@ Run these commands from the project root:
 
 | Problem | Action |
 |---|---|
-| `python` is missing on Linux | Use `python3` with Python 3.12 or newer for the setup and check scripts. |
+| Python is missing on Linux | Run the setup command through `uv`. It can install the pinned service Python version. |
 | A tool is missing or Node is unsupported | Follow the setup error's installation link. Use the Node version in `.nvmrc`, then open a new terminal. |
 | Dependency installation fails | Read the named step's output. Check network access and retry setup. Keep the committed lockfiles. |
-| The dashboard is not built | Run `python scripts/setup.py --yes` from the project root. |
+| The dashboard is not built | Run `uv run --no-project python scripts/setup.py --yes` from the project root. |
 | Port 9000 is occupied | Choose another `SATURN_PORT` in the Saturn home's `.env`, restart the service, and open that port. |
 | Startup settings are invalid | Repair the named variable in the Saturn home's `.env`. An existing file is preserved by setup. |
 | Isolated startup fails | Read the log path printed under `var/guided-setup/`. Retry setup after fixing the reported error. |
@@ -491,7 +500,7 @@ On Linux, use `systemctl --user status saturn-mcp-9000.service` to check the ser
 | What ran, and what did it save? | Overview, Runs | `saturn runs` (`--tool`, `--status`, `--harness`, `--json`) |
 | Why was it allowed or refused? | A run's trace | `saturn runs show <id>` |
 | What exactly came in and went out, and what did the model see? | A run's trace (Show full) | `saturn runs show <id> --full` |
-| Who changed what? | Runs → What changed in Saturn | `saturn events` (`--kind access|settings|policy|install|model|service`) |
+| Who changed what? | Runs → What changed in Saturn | `saturn events` (`--kind access\|settings\|policy\|install\|model\|service`) |
 
 Full request, response, and model bodies are kept 48 hours; runs, steps, and previews are kept until the data folder is replaced.
 
@@ -507,9 +516,9 @@ Restoring an older folder restores its access state too; review Connections afte
 ### Removing Saturn
 
 1. `saturn uninstall` removes Saturn's entries from every connected client and revokes their harnesses.
-2. `saturn stop`.
+2. Stop Saturn using [the commands for your platform](#process-control). If it runs in a terminal, stop it there.
 3. On Windows, `.\scripts\register-saturn.ps1 -Remove` from the repository.
-4. Delete the Saturn home folder.
+4. Confirm the service has stopped before deleting the Saturn home folder.
 
 
 ## Testing
@@ -555,7 +564,7 @@ The [benchmark dataset contract](bench/README.md) defines shared inputs, scoring
 
 1. Start an isolated Saturn with its own `SATURN_HOME`, a model server, and a selected model.
 2. Create an evaluation-only harness and put its token in `SATURN_EVAL_TOKEN`.
-3. Run `services/saturn/evals/run_evals.py --url <isolated-server> --workspace-root <repository>`; `--models a,b` compares models.
+3. Run `uv run --project services/saturn --no-sync python services/saturn/evals/run_evals.py --url <isolated-server> --workspace-root <repository>`. Use `--models a,b` to compare models. Results go under `var/evals/` by default.
 4. Inspect the responses, stored artifacts, evidence lines, and recorded model usage; use `--out var/evals/<run>` for disposable reports, or another folder to keep them.
 5. Unload only models the evaluation loaded.
 

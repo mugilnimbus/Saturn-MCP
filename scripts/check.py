@@ -1,4 +1,4 @@
-"""Run Saturn's automated checks: python scripts/check.py.
+"""Run Saturn's automated checks: uv run --no-project python scripts/check.py.
 
 Uses the installed project tools. Model and manual browser checks run separately.
 """
@@ -58,7 +58,8 @@ def main() -> int:
             print(f'Isolated startup: {error}', file=sys.stderr)
             failed.append('Isolated startup')
     if failed:
-        print(f'\nFailed checks: {", ".join(failed)}. Run python scripts/setup.py if dependencies are missing.', file=sys.stderr)
+        print(f'\nFailed checks: {", ".join(failed)}. Run uv run --no-project python scripts/setup.py if dependencies are missing.',
+              file=sys.stderr)
         return 1
     print(f'\nAll {len(checks) + 1} checks passed. Model and manual browser checks are separate.', flush=True)
     return 0

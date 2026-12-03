@@ -10629,6 +10629,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "stdio_windows_start",
+      "requirements": ["AC-010.1"],
       "name": "Bridge starts a stopped local service on a supported platform",
       "type": "call",
       "paths": [
@@ -10637,6 +10638,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "stdio_stopped",
+      "requirements": ["AC-010.2"],
       "name": "Bridge cannot automatically start this service",
       "type": "call",
       "paths": [
@@ -10713,6 +10715,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "workspace_global",
+      "requirements": ["AC-003.1"],
       "name": "Workspace selection refused: global",
       "type": "call",
       "paths": [
@@ -10722,6 +10725,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "workspace_harness",
+      "requirements": ["AC-003.1"],
       "name": "Workspace selection refused: harness",
       "type": "call",
       "paths": [
@@ -10731,6 +10735,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "command_inline",
+      "requirements": ["AC-004.1"],
       "name": "Run a permitted command with short output",
       "type": "call",
       "paths": [
@@ -10764,6 +10769,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "command_refused_path",
+      "requirements": ["AC-003.1"],
       "name": "Refuse command: path",
       "type": "call",
       "paths": [
@@ -10775,6 +10781,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "command_refused_deny",
+      "requirements": ["AC-003.1"],
       "name": "Refuse command: deny",
       "type": "call",
       "paths": [
@@ -10885,6 +10892,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "command_digest",
+      "requirements": ["AC-004.1"],
       "name": "Store long output and return a code-only digest",
       "type": "call",
       "paths": [
@@ -11008,6 +11016,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "digest_no_model",
+      "requirements": ["AC-001.2", "AC-006.2"],
       "name": "Fall back to code after a missing worker model",
       "type": "call",
       "paths": [
@@ -11097,6 +11106,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "read_range",
+      "requirements": ["AC-005.1"],
       "name": "Read a bounded range from a source file",
       "type": "call",
       "paths": [
@@ -11185,6 +11195,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "search_inline",
+      "requirements": ["AC-005.1"],
       "name": "Search files and return all retained matches",
       "type": "call",
       "paths": [
@@ -11307,6 +11318,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "query_lines",
+      "requirements": ["AC-005.2"],
       "name": "Read numbered lines from a stored artifact",
       "type": "call",
       "paths": [
@@ -11330,6 +11342,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "query_pattern",
+      "requirements": ["AC-005.2"],
       "name": "Search artifact lines",
       "type": "call",
       "paths": [
@@ -11363,6 +11376,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "query_expired",
+      "requirements": ["AC-005.2"],
       "name": "Report a missing or expired artifact",
       "type": "call",
       "paths": [
@@ -11437,6 +11451,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "ask_answer",
+      "requirements": ["AC-006.1"],
       "name": "Research a project question and verify its citations",
       "type": "call",
       "paths": [
@@ -11602,6 +11617,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "ask_review_failure",
+      "requirements": ["AC-006.2"],
       "name": "Omit unreviewed claims after a model review failure",
       "type": "call",
       "paths": [
@@ -11613,6 +11629,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "digest_unsupported_claim",
+      "requirements": ["AC-006.2"],
       "name": "Keep deterministic findings after a rejected model claim",
       "type": "call",
       "paths": [
@@ -11912,6 +11929,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "owner_access_read",
+      "requirements": ["AC-007.1"],
       "name": "Read local harness metadata",
       "type": "user",
       "paths": [
@@ -11931,6 +11949,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "connect_claude_apply",
+      "requirements": ["AC-002.1"],
       "name": "Install the confirmed claude configuration",
       "type": "user",
       "paths": [
@@ -11953,6 +11972,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "connect_codex_apply",
+      "requirements": ["AC-002.1"],
       "name": "Install the confirmed codex configuration",
       "type": "user",
       "paths": [
@@ -12021,6 +12041,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "connect_record_failure",
+      "requirements": ["AC-002.2"],
       "name": "Restore client files after installation-record persistence fails",
       "type": "user",
       "paths": [
@@ -12039,6 +12060,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "connect_failed_new_harness",
+      "requirements": ["AC-002.2"],
       "name": "Revoke access created for a failed installation",
       "type": "user",
       "paths": [
@@ -12197,6 +12219,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "hook_pass_direct",
+      "requirements": ["AC-008.1"],
       "name": "Leave shell behavior unchanged: direct",
       "type": "call",
       "paths": [
@@ -12388,6 +12411,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "cli_runs",
+      "requirements": ["AC-007.1"],
       "name": "Inspect stored evidence from the terminal while Saturn is stopped",
       "type": "user",
       "paths": [
@@ -12621,6 +12645,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "checkout_existing",
+      "requirements": ["AC-001.1"],
       "name": "Prepare a checkout and preserve existing configuration",
       "type": "user",
       "paths": [
@@ -12637,6 +12662,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "checkout_defaults",
+      "requirements": ["AC-001.1"],
       "name": "Prepare a new home without prompts or a model",
       "type": "user",
       "paths": [
@@ -12855,6 +12881,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "golden_corpus_pending_review",
+      "requirements": ["AC-009.1"],
       "name": "Corpus pending review",
       "type": "call",
       "paths": [

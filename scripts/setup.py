@@ -1,4 +1,4 @@
-"""Prepare a Saturn checkout: python scripts/setup.py [--yes].
+"""Prepare a Saturn checkout: uv run --no-project python scripts/setup.py [--yes].
 
 Uses Python's standard library. Installs project dependencies, builds the dashboard,
 creates only a missing Saturn-home .env, and tests an isolated foreground service.
@@ -243,7 +243,7 @@ def main() -> int:
     print('\nSetup complete. Start Saturn from the project root:', flush=True)
     print('  uv run --project services/saturn --no-sync saturn serve')
     print('Open the address printed by Saturn (default http://127.0.0.1:9000/). Use Settings or Connections to finish configuration.')
-    print('Run all checks: python scripts/check.py')
+    print('Run all checks: uv run --no-project python scripts/check.py')
     return 0
 
 

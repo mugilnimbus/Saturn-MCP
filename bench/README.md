@@ -1,8 +1,13 @@
 # Benchmark contract
 
-The benchmark uses one versioned golden dataset for quality, latency, concurrency, bursts, cancellation, and regression comparison.
-A golden dataset contains fixed inputs and reviewed expected results.
-Candidate runs remain provisional until independent dataset and output review is complete.
+Saturn uses one versioned dataset to measure quality, latency, concurrency, bursts, cancellation, and regressions. A golden dataset pairs fixed inputs with reviewed expected results.
+
+| Start here | Use |
+|---|---|
+| Current dataset | [Candidate 0.2.0](dataset/manifest.json), with independent review pending |
+| Plan and method | The execution and internal-stage latency contracts on this page |
+| Recorded measurements | [Benchmark results for the v0.1.0 documentation set](results/v0.1.0.md) |
+| Review and freeze | [Corpus tools](#corpus-tools) |
 
 ## Scope
 
@@ -21,27 +26,22 @@ No result is a certification or a billing-savings claim.
 
 ## One corpus
 
-Store the corpus under `bench/dataset/`.
-Use one manifest, one case catalogue, shared source assets, and source attribution records.
-Store disposable capture environments and raw acquisition output under `var/bench/`.
-The manifest references assets by relative path and SHA-256 digest.
-Resolve checkout and runtime paths on the local machine.
+| Item | Rule |
+|---|---|
+| Corpus files | Keep one manifest, case catalogue, shared source assets, and attribution records under `bench/dataset/` |
+| Runtime files | Store capture environments and raw output under `var/bench/`. Resolve checkout and runtime paths locally |
+| Asset identity | Give each asset a relative path and SHA-256 digest |
+| Coverage | Require 60 reviewed cases across at least six independent source families |
+| Split | Use 20 development cases from at least two families and 40 evaluation cases from four different families |
+| Tool coverage | Use four primary development cases and eight primary evaluation cases per tool. Allow other tools in follow-up calls |
+| Independence | Keep related projects, forks, derived captures, and controlled variants together when splitting source families |
+| Validation | Block freezing on a provenance or duplication conflict. Record the reason for any replacement |
 
-Every workload selects case IDs from this manifest.
-Quality runs use the full evaluation split. Performance runs use declared case-ID schedules from the same split.
-Concurrency changes arrival time, harness assignment, and request order. It does not replace case content or expected results.
-Cancellation changes the request lifecycle; the cancellation expectation is recorded in the same case.
-Protocol tests may use small unit-test inputs. Those inputs are excluded from benchmark scores and benchmark comparisons.
-
-The initial coverage floor is 60 reviewed cases from at least six independent source families.
-Allocate 20 cases to development and 40 cases to evaluation.
-Use at least two independent source families in development and four different source families in evaluation.
-Give each tool four primary development cases and eight primary evaluation cases.
-A multi-step case has one primary tool and may include follow-up calls to other tools.
-The corpus validator enforces these coverage limits.
-A source family includes related projects, forks, derived captures, and controlled variants.
-Split entire source families. Never place related variants in both splits.
-A provenance or duplication conflict blocks freezing; it does not justify an undocumented replacement.
+- Select workloads by case ID from the same manifest.
+- Use the full evaluation split for quality. Use declared schedules from that split for performance.
+- Vary arrival time, harness assignment, and order for concurrency. Keep case contents and expected results fixed.
+- Record cancellation expectations in the same case. Vary only the request lifecycle.
+- Exclude unit-test inputs from benchmark scores and comparisons.
 
 ## Source selection
 
@@ -156,9 +156,8 @@ Model loading requires a declared quiet execution window. Retain any model that 
 The harness uses dependencies installed by the existing setup workflow.
 Record environment metadata, commit, corpus hash, model identity, settings, sample counts, and raw outcomes with each run.
 
-The execution contract below requires approval before harness implementation.
-Independent review still controls corpus freezing and final quality claims.
-The CLI implements this execution contract. Candidate runs require `--provisional`.
+The command-line interface implements the execution contract below. Candidate runs require `--provisional`.
+Independent review controls corpus freezing and final quality claims.
 
 ## Execution contract
 
@@ -174,7 +173,7 @@ A candidate run cannot create a freeze marker or establish a final model ranking
 | Workflow latency | Monotonic clock around public MCP calls and every declared follow-up |
 | Throughput and errors | Completed workflows divided by wall time; retain all attempted and unexecuted cases |
 | Output reduction | Compare complete returned UTF-8 bytes with the corresponding raw inputs; report per-case results |
-| Context savings | Offline: `python -m bench savings --input <case results>`. Compare returned bytes with raw reference bytes and with a capped raw baseline (default 32,768 bytes, a stated assumption). Report aggregate and per-case median, with a 95% case-bootstrap interval |
+| Context savings | Run `uv run --project services/saturn --no-sync python -m bench savings --input <case-results.json>`. Compare returned bytes with raw and capped references. Report aggregate and median case, with a 95% case-bootstrap interval. Declare the cap assumption, which defaults to 32,768 bytes |
 | Token and model cost | Separate token estimates, provider usage, model calls, and wall time; omit unavailable billing cost |
 | Service resources | Sample owned service processes and descendants every 100 ms; report CPU seconds and peak resident memory |
 | Model resources | Report separately when observable; do not charge shared model-server memory to Saturn |
@@ -191,7 +190,7 @@ Show the runner's `--help` and public trace inspector commands before the first 
 
 ### Targets
 
-The owner approved these targets on 2026-10-31. They apply to later runs; earlier results stay as recorded.
+These targets apply to the current plan. Earlier results retain their original scope.
 
 | Metric | Target |
 |---|---|
@@ -204,8 +203,7 @@ The owner approved these targets on 2026-10-31. They apply to later runs; earlie
 | Reproduction | Within ±20% p95 |
 | Model-call failure rate | Reported only; provider faults are classified apart from Saturn errors |
 
-The 2026-10-29 results meet all targets except one. One Ornith reproduction missed the band at -20.2%.
-The first `saturn_read` target was replaced on 2026-10-31 with the owner's approval. Line numbers let an agent cite and re-read exact lines, so the overhead is by design.
+The inline read target accounts for a header and line-number prefixes. Line numbers support citations and exact follow-up reads.
 
 ### Fixed schedules
 
@@ -264,121 +262,61 @@ Report p99 only for groups with at least 100 measured samples.
 Separate variation between repeated passes from variation between source families.
 Quality uses a per-tool macro average and separate per-family scores.
 Blind model names during semantic output review. Keep the identity mapping outside the review packet.
-The owner chose the sample rule on 2026-10-31, before any semantic score existed: review the first measured pass of each worker (phases primary-004, primary-005, primary-006 for the three-model plan used on 2026-10-29 and 2026-10-31), 120 answers. The five-model plan has 25 primary phases, so a new review would need a new sample rule from the owner.
-The rule is fixed. Do not change it after scoring starts.
+| Plan | Semantic review sample |
+|---|---|
+| Three-worker plan, corpus 0.1.0 | First measured pass for each worker: phases `primary-004`, `primary-005`, and `primary-006`, with 120 answers |
+| Five-worker plan, corpus 0.2.0 | Choose and approve a new sampling rule before review. The plan has 25 primary phases |
+
+Fix the sample rule before scoring starts.
 Do not convert automated paraphrase checks into independently reviewed semantic scores.
 
 Use diagnostic regression tolerances of 20% for p95 latency, 10% for throughput, and two percentage points for quality.
 These tolerances require approval with this execution contract. They are not established service-level guarantees.
-No absolute latency or throughput pass target has been agreed. Report observed values without inventing a pass threshold.
+The no-model internal p95 target does not apply to full-workflow latency. Report workflow latency and throughput without absolute pass thresholds.
 A reproduction outside the tolerances requires investigation before a reproducible-performance claim.
 Missing counters, incomplete phases, pending review, and contamination remain visible in the summary.
-Keep raw observations in `var/bench/<run-id>/` and write a short summary with the environment record for each run worth keeping.
+Keep raw observations in `var/bench/<run-id>/`. Add retained summaries and their environment records to `bench/results/<version>.md`.
 Record the commit, corpus identity, machine, tool versions, settings, schedule, and baseline identity with every result.
 
 ## Recorded results
 
-The README summarizes the newest runs. These are the earlier full records, with the run dates and checkouts.
+See the [v0.1.0 results collection](results/v0.1.0.md) for the three-worker baseline, five-worker comparison, tool-use A/B test, and internal-stage measurements.
 
-The first full run ran 2,300 workflows through public interfaces; 1,920 were measured.
-One 60-case corpus supplied every workload. The primary comparison used 40 evaluation cases over five passes per model.
-
-| Worker | Quantization | Primary workflows | p95 workflow seconds | Unexpected tool errors | Recorded model-call failures |
-|---|---|---:|---:|---:|---:|
-| Ornith 1.0 9B | Q4_K_M | 200 | 12.923 | 0 | 3 |
-| Qwen3 VL 8B | Q4_K_M | 200 | 3.561 | 2 | 2 |
-| Gemma 4 12B QAT | Q4_0 | 200 | 9.287 | 0 | 5 |
-
-The Linux host used an i7-13700K, 30.6 GiB RAM, and two RTX 3080 Ti devices.
-LM Studio served one worker at a time with full GPU layer offload, 32,768 context tokens, and one parallel prediction.
-Saturn allowed one concurrent model call. Per-device utilization was not measured. Unrelated desktop activity was uncontrolled.
-
-With Ornith, one and four harnesses completed 0.289 and 0.300 workflows/s; p95 increased from 14.556 to 40.943 seconds.
-Across measured work, three workflows returned unexpected tool errors and 43 model calls failed. No workflow transport failures occurred.
-All 80 cancellation cases accepted a follow-up read. Server cancellation acknowledgement was unavailable.
-
-Results remain provisional: 18 semantic labels and blind output review require independent review.
-Five of six clean-start p95 comparisons met the ±20% diagnostic tolerance. Ornith's second repeat missed it at −20.2%.
-No final quality ranking, billing savings, or general reproducibility claim follows from these results.
-Captured-command replay excludes the original upstream command duration. No equivalent raw-agent workflow or historical baseline was measured.
-
-On 2026-11-02, dataset 0.2.0 ran 3,100 planned workflows through five local workers on the same host. Four workers finished. The `gemma-4-26b-a4b-it-qat` model server crashed after its first warm-up, so its 360 workflows did not run and it has no result.
-
-| Worker | Primary workflows done | Literal fact recall | p95 workflow seconds |
-|---|---:|---:|---:|
-| Ornith 1.0 9B | 199 of 200 | 0.956 | 12.2 |
-| Qwen3.8 27B | 200 of 200 | 0.960 | 14.0 |
-| Gemma 4 12B QAT | 200 of 200 | 0.960 | 10.3 |
-| Gemma 4 E4B | 195 of 200 | 0.941 | 4.4 |
-
-Saturn returned 98.9% fewer bytes than the raw output (95% interval 98.5% to 99.2%); the median case saved 96.9%. The raw baseline is the size of the source or captured output, not a measured agent workflow.
-`saturn_read` is larger than the raw file in 20 of 32 cases because it adds a header and line numbers.
-Recall is a literal text match. Semantic quality was not measured in this run, and the labels have had model review only. Do not compare this table with the 2026-10-29 table: the workers and the corpus version differ.
-
-On 2026-11-13, a real agent did eight tasks twice: once with its own shell tools, once with Saturn's tools only. The agent was a Claude Code subagent on Claude Sonnet, one run per task and arm (16 runs). The tasks replayed recorded command output and searched pinned source files. Saturn used the Ornith worker model.
-
-| Arm | Runs that gave every required fact | Median tokens per run | Median tool calls | Median seconds |
-|---|---:|---:|---:|---:|
-| Shell tools | 8 of 8 | 46,556 | 3 | 11.3 |
-| Saturn | 8 of 8 | 46,656 | 3 | 11.2 |
-
-Both arms answered every task correctly. Total tokens were 373,469 for the shell arm and 374,182 for Saturn. The median change was +0.5% (Saturn used more), and no task differed by more than 2.4%. This test shows no token saving for Saturn.
-The reason is the test size, not a proven fault in Saturn. Each subagent starts with about 46,000 tokens of fixed context, and most outputs are small: four replayed outputs are 5 KB or less, and three tasks read short source files. Only one output is large, a 174 KB file list that is about 48,000 estimated tokens raw. The corpus benchmark above measures output size, and this test does not show a gain at the level of a whole task. A long session, where tool output stays in context, was not tested.
-Limits: one run per task and arm gives no spread. Tool use was instructed, not enforced, and the agents reported their own tools. The Grep tool was not available to the shell arm, so four shell runs retried with Bash. Success is a literal text match. See the [agent test procedure](#agent-ab-test).
-
-The internal-timing run ran 2,280 internal-timing workflows on the same host and corpus.
-The suite finished in 58 minutes: 1,760 main measurements, 200 profiling-cost observations, and 320 excluded observations.
-All 2,800 enabled profiles were valid. The 150 disabled profiles were correctly absent.
-
-With no model, 1,144 measured tool calls made zero provider calls:
-
-| Observed stage | p50 ms per request | p95 ms per request |
-|---|---:|---:|
-| Configuration refresh | 0.012 | 0.022 |
-| Authentication | 0.097 | 0.191 |
-| Workspace checks | 0.049 | 0.089 |
-| Command policy | 0.078 | 0.145 |
-| Database-lock acquisition total | 0.020 | 0.245 |
-| Internal processing and storage | 4.887 | 77.197 |
-
-Internal processing includes redaction and deterministic digests. Backend execution and observed waiting remain separate.
-These values measure elapsed time, not CPU time. The host remained an uncontrolled interactive desktop.
-Thirty of 78 stage reproduction comparisons missed ±20%. All core misses changed p95 by less than 0.230 ms.
-Unequal-sample percentile interpolation affected model-slot comparisons. No general reproducibility claim follows.
-All tool calls completed. Eighteen measured model calls failed; existing fallbacks preserved tool completion.
-One hundred matched profiling-cost pairs had a median enabled-minus-disabled tool-RTT sum of 0.237 ms, ranging from −34.912 to +32.480 ms.
-Profiling remains disabled by default. See the [internal timing procedure](#internal-stage-latency-contract) for boundaries and limits.
-
-Output token counts are estimates (about 3.6 characters per token). Model usage comes from the model server; failed calls can lack usage.
+The results retain each run's corpus version and measurement limits. Independent review remains pending.
 
 ## Agent A/B test
 
-This test asks a real coding agent to do the same task twice: once with its own shell tools only (arm `shell`), and once with Saturn's tools only (arm `saturn`).
-It measures what the corpus benchmark cannot: the tokens a whole agent task uses.
+Compare full-task token use with the shell tool set and the Saturn tool set. The test replays captured command output and uses pinned source files.
 
 | Item | Choice |
 |---|---|
-| Agent | A Claude Code subagent on Claude Sonnet, with a fresh context for each run |
-| Tasks | 8 tasks in `bench/agent.py`, each built from a corpus case: test failures, lint, a diff, a large file inventory, a definition search, and two source questions |
-| Workspace | The corpus inputs, `_replay.py`, and `_captures.json`. Commands replay recorded output with the recorded exit code |
-| Runs | One run per task and arm (16 runs), chosen by the owner to limit token use |
+| Sessions | Fresh context for each run, with the same client and model across both tool sets |
+| Tasks | Eight task pairs in [the A/B harness](agent.py) |
+| Workspace | Corpus inputs, `_replay.py`, and `_captures.json` |
+| Runs | One run per task and tool set, for 16 runs |
 | Success | Every required fact appears in the answer, by literal match |
-| Tokens | The subagent total that the harness reports at the end of each run |
-| Worker model | Ornith 1.0 9B, on for the 2026-11-13 run. Saturn made 8 model calls during the 16 runs |
+| Token count | Total tokens the client reports for each run |
 
-Steps:
+1. Prepare a new input workspace from the repository root:
 
-1. `python -m bench agent-prepare --output var/bench/agent-<date>/workspace` copies the inputs into a new workspace.
-2. Allow the replay script in Saturn's policy: `saturn policy allow "python _replay.py *"`. Remove the rule after the test.
-3. `python -m bench agent-prompts --output <workspace>` prints the 16 prompts.
-4. Run each prompt in a new subagent. Record its answer, total tokens, tool uses, and duration in `runs.json`.
-5. `python -m bench agent-grade --input var/bench/agent-<date>/runs.json` scores each run and compares the arms.
+   ```bash
+   uv run --project services/saturn --no-sync python -m bench agent-prepare --output var/bench/tool-use-ab/workspace
+   ```
+2. Use a disposable Saturn home for the test. Allow `python _replay.py *` only in its policy, with the test workspace as its allowed folder.
+3. Generate the task requests:
 
-Limits: one run per task gives no spread. Tool use is instructed, not enforced, and the tools line is reported by the agent itself.
-Each subagent total includes the same fixed starting context, so the percentage saved is smaller than in a long session where tool output stays in context.
-Small outputs return unchanged from Saturn, so most tasks can save little. The result applies to this agent, model, and task set only.
+   ```bash
+   uv run --project services/saturn --no-sync python -m bench agent-prompts --output var/bench/tool-use-ab/workspace
+   ```
+4. Use a fresh session per request. Save the answer, token total, tool count, and duration in `var/bench/tool-use-ab/runs.json`.
+5. Score the recorded runs:
 
-Result of 2026-11-13: both arms gave every required fact in 8 of 8 tasks. The median tokens per run were 46,556 (shell) and 46,656 (Saturn), so the test shows no saving. About 46,000 tokens of every run are the fixed starting context. Four replayed outputs are 5 KB or less and three tasks read short source files. A test of this kind needs long outputs and a long session before a difference can show. The Grep tool was not available in the test session, and four shell runs retried with Bash.
+   ```bash
+   uv run --project services/saturn --no-sync python -m bench agent-grade --input var/bench/tool-use-ab/runs.json
+   ```
+6. Stop the test service. Remove the replay allow rule from the test policy.
+
+The runner does not enforce the tool set. Each session reports its own tool use. See the [observed whole-task results and limits](results/v0.1.0.md#tool-use-ab-test).
 
 ## Internal-stage latency contract
 
@@ -532,7 +470,7 @@ uv run --project services/saturn --no-sync python -m bench materialize --output 
 
 Validation reports integrity and review readiness separately. A structurally valid candidate can still have pending independent reviews.
 Materialization accepts a new empty workspace and copies only source assets and captures. It excludes the manifest, labels, and review records.
-The schema is available in `dataset/schema.json`. Inspect a metadata file with `python -m json.tool bench/dataset/manifest.json`.
+See the [corpus schema](dataset/schema.json). Inspect the manifest with `uv run --project services/saturn --no-sync python -m json.tool bench/dataset/manifest.json`.
 
 A reviewer checks each semantic oracle against its cited source excerpt. Record reviewer identity, the case-context hash, the oracle hash, the decision, and any disagreement.
 Accepted reviews use the basis `independent human source review` and belong in `dataset/reviews.json`. Never invent reviewer attestations.

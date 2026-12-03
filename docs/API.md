@@ -1,10 +1,10 @@
-# Contracts and Integrations
+# API contracts
 
 ## Component contracts
 
 ### MCP tools (owner: Saturn service)
 
-Transport: MCP Streamable HTTP at `/mcp`, or the `saturn stdio` command, which forwards to that endpoint. Every tool returns plain text. A refusal or failure is an MCP tool error whose text ends with a stable code in brackets.
+Saturn exposes Model Context Protocol (MCP) tools through Streamable HTTP at `/mcp`. The `saturn stdio` command forwards calls to the same endpoint. Tools return plain text. A refusal or failure returns a tool error with a stable code in brackets.
 
 | Tool | Arguments | Returns |
 |---|---|---|
@@ -43,14 +43,17 @@ The standard grammar allows tests, builds, linters in check mode, and read-only 
 
 ### Stdio command (owner: Saturn service)
 
-`saturn stdio --harness <handle>` (`python -m saturn.bootstrap.cli stdio`) is an MCP server on standard input and output for clients that start a local command. It owns no tools and no state.
+`saturn stdio --harness <handle>` uses standard input and output for clients that start a local command. The service owns all tools and durable state.
 
 | Aspect | Contract |
 |---|---|
 | Credential | `SATURN_TOKEN` when set; otherwise the harness's token file in the Saturn home folder |
 | Workspace | Adds `workspace_root` = its own working folder to a call that has none |
 | Address | The configured host and port, or `SATURN_URL` |
-| Starting the service | If health does not answer and `SATURN_URL` is not set, starts Saturn once through the Windows launcher and waits up to 45 s. A running service is used as it is |
+| Running service | The bridge forwards requests to a healthy service |
+| Automatic startup | If a local service is stopped, the bridge starts it when a credential is present and `SATURN_URL` is unset. Windows uses the PowerShell launcher. Linux with a user systemd session uses one transient service per port |
+| Readiness | After the launcher returns, the bridge waits up to 45 s for service health |
+| Manual startup | If automatic startup is unavailable, run `saturn serve`. If `SATURN_URL` is set, the bridge only uses that endpoint |
 | Initialize | Answered at once, before the service is up |
 | Calls | Each uses a fresh upstream session, so a restarted service needs no reconnect |
 | Errors | A tool error naming the cause: no token, token refused (401), no harness (503), or the service could not start |
@@ -96,7 +99,13 @@ JSON over HTTP under `/api`; OpenAPI at `/api/openapi.json`.
 | `POST /api/connections/{id}/install` | `{client, preset, hooks, apply}`; without `apply` only the planned file changes come back |
 | `POST /api/connections/uninstall` | `{client, revoke}`: remove Saturn's entries from that client |
 
-Connections endpoints require a loopback peer; writes require `X-Client: web` and JSON; foreign origins and cross-site requests get 403; responses are not cached. Settings and model-test writes refuse a foreign `Origin`. Errors use `{"detail": "..."}` with `400`, `403`, `404`, `415`, or `422`.
+| Access rule | Detail |
+|---|---|
+| Connections peer and origin | Loopback peer required. Foreign origins and cross-site requests return `403` |
+| Connections writes | Require `X-Client: web`. The `POST`, `PUT`, and `PATCH` methods also require JSON |
+| Cache | Connections responses use `no-store` |
+| Settings and model-test writes | A foreign `Origin` returns `403` |
+| Errors | `{"detail": "..."}` with `400`, `403`, `404`, `415`, or `422` |
 
 Units: times are seconds since the epoch; durations are seconds; output token counts are estimates; model token counts are exact.
 
@@ -115,10 +124,18 @@ Saturn writes both TOML files atomically and with comments; `saturn policy` rewr
 
 | Client | Entries |
 |---|---|
-| Claude Code (`~/.claude.json`, `~/.claude/settings.json`; `CLAUDE_CONFIG_DIR` moves both) | `mcpServers.saturn` = stdio command with `--harness`; `permissions.allow` = `mcp__saturn__<tool>` per preset (`mcp__saturn__*` for hands-off); PreToolUse and PostToolUse command hooks for `Bash|PowerShell` running the relay |
+| Claude Code (`~/.claude.json`, `~/.claude/settings.json`; `CLAUDE_CONFIG_DIR` moves both) | `mcpServers.saturn` = stdio command with `--harness`; `permissions.allow` = `mcp__saturn__<tool>` per preset (`mcp__saturn__*` for hands-off); PreToolUse and PostToolUse command hooks for `Bash\|PowerShell` running the relay |
 | Codex (`~/.codex/config.toml`; `CODEX_HOME` moves it) | One block between `# >>> saturn` and `# <<< saturn`: `[mcp_servers.saturn]` with `startup_timeout_sec = 60`, `tool_timeout_sec = 330`, `enabled_tools`, `default_tools_approval_mode` (`writes`, or `approve` for hands-off); optional `[[hooks.PreToolUse]]` for `^Bash$` |
 
-Every other key is left as it was. A file that does not parse, or a Codex file that already defines `mcp_servers.saturn` outside the block, is refused. Each change is planned, shown, backed up, written atomically, and recorded.
+| Case | Result |
+|---|---|
+| Invalid configuration or an unmanaged Codex `mcp_servers.saturn` entry | Saturn refuses the installation |
+| Confirmed installation | Saturn backs up the files, replaces each changed file atomically, and records the installation |
+| File write or installation record fails | Saturn restores completed writes and revokes a harness created for that attempt. Existing harnesses are kept |
+| Recovery fails | The error names the remaining recovery failures and any available backup paths |
+| Audit event fails after the installation record is saved | Saturn reports the audit failure. The completed installation remains in place |
+
+Recovery handles application errors. An atomic replacement applies to one file at a time.
 
 ### Internal ports
 
@@ -153,11 +170,14 @@ Every other key is left as it was. A file that does not parse, or a Codex file t
 | Usage arrives on the reply message | The tracing callback reads `usage_metadata` |
 | First use can load a model | The deadline includes loading; setup's test call shows the time |
 
-Ollama's Responses endpoint and unload request are implemented from its documentation and have not been tried against a real install.
+| Compatibility check | Observed result |
+|---|---|
+| Ollama 0.40.12 with `qwen3:1.7b` on Linux | Model discovery, one structured call, loaded-state tracking, and unloading passed |
+| Model quality | One structured call verifies the connection. Citation review remains dependent on the selected model |
 
 ### MCP clients
 
-Any client that speaks Streamable HTTP or starts a local stdio server. HTTP requests must be addressed to localhost. Both routes use the official MCP SDK.
+Use a client that supports Streamable HTTP or starts a local stdio server. HTTP requests to Saturn use a loopback address. Both routes use the MCP software development kit.
 
 | Finding | Handling |
 |---|---|
@@ -169,8 +189,12 @@ Any client that speaks Streamable HTTP or starts a local stdio server. HTTP requ
 | Claude Code ignores replacement output without the tool's own result shape | The reply copies every field and changes only the text |
 | A client's sandbox and permission mode do not apply to what an MCP server runs | Saturn's own policy and path guards limit every command |
 
-The meaning of Codex's `approve` and `writes` approval modes is taken from its documentation and has not been confirmed on a real install.
+Approval prompts depend on the client's permission mode. Saturn applies the same server-side tool and command policy in each mode. See [security boundaries](SECURITY.md).
 
 ## Compatibility and change
 
-Tool names, argument names, and error codes change only additively. The dashboard API is used by the bundled dashboard and may change with it. The store schema is versioned from 100; an older, incompatible store is refused with a message.
+| Interface | Compatibility |
+|---|---|
+| MCP | Tool names, argument names, and error codes change additively |
+| Dashboard API | The bundled dashboard and API may change together |
+| Local store | The schema starts at version 100. Saturn refuses an older, incompatible store |

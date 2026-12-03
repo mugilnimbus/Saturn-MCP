@@ -4,7 +4,7 @@ Drives a running Saturn server (`saturn serve`) with the official MCP client, so
 whole path is exercised: transport, policy, digesting, LangGraph playbooks, the
 local server's Responses API, and telemetry. Each case has a known answer; a case passes
 when every required fact is present, no forbidden text is, and the reply fits its
-token budget. Results and traces are written under `.artifacts/evals/<timestamp>/`.
+token budget. Results and traces are written under `var/evals/<timestamp>/`.
 
     uv run python evals/run_evals.py --repeat 3
     uv run python evals/run_evals.py --models <model>,<other-model>
@@ -168,7 +168,7 @@ async def main() -> None:
     models = [m for m in args.models.split(",") if m] or [original["model"]]
     cases = [c for c in CASES if args.only.lower() in c.name.lower()]
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    out_dir = Path(args.out or Path(__file__).resolve().parents[3] / ".artifacts" / "evals" / stamp)
+    out_dir = Path(args.out or Path(__file__).resolve().parents[3] / "var" / "evals" / stamp)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     rows: list[dict[str, Any]] = []
