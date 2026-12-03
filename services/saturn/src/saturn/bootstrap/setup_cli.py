@@ -311,8 +311,14 @@ def doctor(args: argparse.Namespace, *, container: Container | None = None) -> i
 
         section("Service")
         healthy = _healthy(settings)
+        if os.name == "nt":
+            service_hint = "Run `saturn start` or open a connected client."
+        elif sys.platform.startswith("linux"):
+            service_hint = "Open a connected client if user systemd is available, or run `saturn serve`."
+        else:
+            service_hint = "Run `saturn serve` in a terminal."
         report(None if not healthy else True, f"Saturn at {settings.base_url} is " + ("running" if healthy else "not running"),
-               "Start it with `saturn start`; a client's stdio command also starts it.")
+               service_hint)
 
         section("Model")
         tunables = container.tunables

@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -135,6 +136,66 @@ async def test_a_stopped_saturn_is_reported_not_hung_on(tmp_path):
 # ---- starting Saturn when it is down ---------------------------------------------------------------
 
 
+def _isolated_local_bridge(tmp_path: Path, port: int, token: str | None) -> StdioServerParameters:
+    params = bridge(port, token, tmp_path, home=tmp_path / "home")
+    assert params.env is not None
+    params.env.pop("SATURN_URL")
+    params.env.update(SATURN_PORT=str(port), LOCAL_SERVER_API_KEY="synthetic-client-only-test-value")
+    return params
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux user service manager")
+async def test_concurrent_linux_bridges_start_one_service_that_survives_disconnect(tmp_path):
+    """bridge_start: concurrent clients share one ready service and keep credentials out of its launch."""
+    if not shutil.which("systemctl") or not shutil.which("systemd-run"):
+        pytest.skip("user systemd tools unavailable")
+    ctl = ["systemctl", "--user"]
+    if subprocess.run([*ctl, "show-environment"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+        pytest.skip("no user systemd session")
+    port = free_port()
+    unit = f"saturn-mcp-{port}.service"
+    state = subprocess.run([*ctl, "show", unit, "-p", "LoadState", "--value"], capture_output=True, text=True)
+    assert state.stdout.strip() == "not-found", "refusing to test with a pre-existing user unit"
+
+    token = prepare_home(tmp_path)
+    (tmp_path / "notes.txt").write_text("shared service ready", encoding="utf-8")
+    params = _isolated_local_bridge(tmp_path, port, token)
+    # MCP clients can start the bridge without the desktop session environment.
+    assert params.env is not None
+    params.env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+    params.env.pop("XDG_RUNTIME_DIR", None)
+
+    async def read_once():
+        async with Client(params) as client:
+            return await client.call_tool("saturn_read", {"path": "notes.txt"})
+
+    try:
+        async with asyncio.timeout(60):
+            results = await asyncio.gather(read_once(), read_once())
+        for result in results:
+            assert not result.is_error, result.content[0].text
+            assert "shared service ready" in result.content[0].text
+        pid = int(subprocess.check_output([*ctl, "show", unit, "-p", "MainPID", "--value"], text=True))
+        assert pid > 0 and await stdio_bridge.is_healthy(f"http://127.0.0.1:{port}")
+        process = Path("/proc") / str(pid)
+        launch = (process / "cmdline").read_bytes() + (process / "environ").read_bytes()
+        client_secret_leaked = token.encode() in launch or b"synthetic-client-only-test-value" in launch
+        assert not client_secret_leaked, "the transient service received a client credential"
+    finally:
+        subprocess.run([*ctl, "stop", unit], capture_output=True, timeout=20)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux user service manager")
+async def test_linux_bridge_explains_foreground_start_without_a_user_manager(tmp_path):
+    port = free_port()
+    params = _isolated_local_bridge(tmp_path, port, prepare_home(tmp_path))
+    assert params.env is not None
+    params.env.update(DBUS_SESSION_BUS_ADDRESS=f"unix:path={tmp_path}/absent-bus", XDG_RUNTIME_DIR=str(tmp_path))
+    async with asyncio.timeout(15), Client(params) as client:
+        result = await client.call_tool("saturn_read", {"path": "notes.txt"})
+        assert result.is_error and "saturn serve" in result.content[0].text
+
+
 async def test_the_guard_starts_saturn_once_and_waits_for_it(tmp_path):
     port = free_port()
     starts: list[int] = []
@@ -166,7 +227,7 @@ async def test_the_guard_reports_a_start_that_fails_or_never_answers():
         await ServiceGuard(f"http://127.0.0.1:{free_port()}", broken).ensure()
     with pytest.raises(BridgeError, match="did not answer"):
         await ServiceGuard(f"http://127.0.0.1:{free_port()}", lambda: None, wait_s=0.6).ensure()
-    with pytest.raises(BridgeError, match="Start it with 'saturn start'"):
+    with pytest.raises(BridgeError, match="Saturn is not running"):
         await ServiceGuard(f"http://127.0.0.1:{free_port()}", None).ensure()
 
 
@@ -190,23 +251,27 @@ def test_the_quiet_start_keeps_the_callers_streams_and_runs_from_the_project_roo
     launcher.start_quietly()
 
 
-@pytest.mark.parametrize("platform", ["nt", "posix"])
+@pytest.mark.parametrize("platform, os_name", [("win32", "nt"), ("linux", "posix"), ("darwin", "posix")])
 @pytest.mark.parametrize("url, starts", [("http://127.0.0.1:9123/", False), ("", True)])
-def test_the_stdio_command_targets_this_checkout_unless_told_otherwise(monkeypatch, url, starts, platform):
+@pytest.mark.parametrize("token", [" stn_example ", ""])
+def test_the_stdio_command_targets_this_checkout_unless_told_otherwise(monkeypatch, url, starts, platform, os_name, token):
     seen: dict[str, object] = {}
 
     async def fake_bridge(mcp_url, token, guard, **_):
         seen.update(mcp_url=mcp_url, token=token, starter=guard._starter)
 
     monkeypatch.setattr(stdio_bridge, "run_bridge", fake_bridge)
-    monkeypatch.setattr(cli, "os", SimpleNamespace(name=platform, environ=os.environ))
-    monkeypatch.setenv("SATURN_TOKEN", " stn_example ")
+    monkeypatch.setattr(cli, "os", SimpleNamespace(name=os_name, environ=os.environ))
+    monkeypatch.setattr(cli, "sys", SimpleNamespace(platform=platform, stderr=sys.stderr))
+    monkeypatch.setenv("SATURN_TOKEN", token)
     monkeypatch.setenv("SATURN_URL", url)
     with pytest.raises(SystemExit) as result:
         cli.main(["stdio"])
-    assert result.value.code == 0 and seen["token"] == "stn_example"
-    if starts and platform == "nt":
+    assert result.value.code == 0 and seen["token"] == token.strip()
+    if starts and token and platform == "win32":
         assert seen["starter"] is launcher.start_quietly and str(seen["mcp_url"]).endswith("/mcp")
+    elif starts and token and platform == "linux":
+        assert callable(seen["starter"])
     else:
         assert seen["starter"] is None
         assert str(seen["mcp_url"]).endswith("/mcp")

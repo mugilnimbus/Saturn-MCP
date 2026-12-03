@@ -80,7 +80,7 @@ The [benchmark procedure and full results](bench/README.md) show how to reproduc
 | Node.js and npm | [Node.js and npm](https://nodejs.org/en/download). Node `24.22.0` is pinned in `.nvmrc`. The dashboard also accepts `^20.19.0 \|\| >=22.12.0` |
 | Internet | For dependency installation. Python uses `services/saturn/uv.lock`; the dashboard uses `apps/web/package-lock.json` |
 | Not needed | A database server, a GPU, a model download, or an API key for deterministic digests. SQLite comes with Python |
-| Platforms | The foreground service runs on Linux and Windows. Background start needs Windows and PowerShell 7. macOS setup is not verified |
+| Platforms | The foreground service runs on Linux and Windows. Stdio can start the service with Linux user systemd or Windows PowerShell 7. macOS setup is not verified |
 
 ## Quick start
 
@@ -146,11 +146,11 @@ The [benchmark procedure and full results](bench/README.md) show how to reproduc
 
 ### Connect Claude Code and Codex
 
-1. Start Saturn in one terminal and leave it running:
+1. If your Linux session has no user systemd, or you want the dashboard first, start Saturn in a terminal:
    ```bash
    uv run --project services/saturn --no-sync saturn serve
    ```
-2. In a second, interactive terminal, connect Claude Code:
+2. In an interactive terminal, connect Claude Code:
    ```bash
    uv run --project services/saturn --no-sync saturn connect claude --preset standard
    ```
@@ -175,11 +175,13 @@ The [benchmark procedure and full results](bench/README.md) show how to reproduc
 | Connected already | Run `saturn disconnect claude` or `saturn disconnect codex` first, or Saturn adds a second harness such as `claude-code-2` |
 | Undo | `saturn disconnect <client>`, or `saturn uninstall` for every client |
 
+On Linux with user systemd, a connected client starts Saturn when needed. Both clients share one service per listen port. The service stays available after a client closes and does not start at boot. An explicit `SATURN_URL` always uses an existing server.
+
 ### Optional terminal setup and global command
 
 1. Run any terminal command from the project root as `uv run --project services/saturn --no-sync saturn <command>`, for example `... saturn doctor`.
 2. On Windows, run `./scripts/register-saturn.ps1` from PowerShell 7 to register the `saturn` command for the current user. It is optional.
-3. Keep `saturn serve` running in another terminal on Linux. On Windows, the wizard can start the background service.
+3. If you want Saturn running before a client connects on Linux, run `saturn serve`. The Windows wizard can start the background service.
 4. Run `saturn setup`. The wizard covers the model server, worker model, service, and clients. It shows client changes before it asks to apply them.
 5. For Codex, trust the hooks through `/hooks`.
 
@@ -465,12 +467,14 @@ Connecting needs an interactive terminal and a confirmation, or a click in the d
 | Command | Effect |
 |---|---|
 | `saturn start` | Start in the background (Windows) and wait for it to answer |
-| `saturn status` | Running, stopping, stopped, or an unmanaged process on the port |
-| `saturn stop` | Request shutdown; requests get `SATURN_SHUTDOWN_GRACE_S` seconds |
+| `saturn status` | Windows service status |
+| `saturn stop` | Request Windows service shutdown |
 | `saturn serve` | Run in this terminal (any platform) |
 | `saturn logs` | The background server's error log (`--stdout` for its output) |
 
 `--timeout` changes how long the caller waits; it never force-kills a server. The launcher refuses an occupied port and never stops a process it did not start.
+
+On Linux, use `systemctl --user status saturn-mcp-9000.service` to check the service and `systemctl --user stop saturn-mcp-9000.service` to stop it. Read its log with `journalctl --user -u saturn-mcp-9000.service`. Replace `9000` with the configured listen port.
 
 | Check | Meaning |
 |---|---|

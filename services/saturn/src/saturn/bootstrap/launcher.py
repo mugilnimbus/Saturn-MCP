@@ -1,4 +1,4 @@
-"""CLI bridge to this checkout's Windows process launcher."""
+"""Start this checkout's service without taking over the MCP streams."""
 
 from __future__ import annotations
 
@@ -6,16 +6,20 @@ import contextlib
 import json
 import os
 import shutil
+import stat
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
+
+_CLIENT_ENV = ("SATURN_TOKEN", "SATURN_URL", "LOCAL_SERVER_API_KEY")
 
 
 def project_root() -> Path:
     for parent in Path(__file__).resolve().parents:
         if (parent / "scripts" / "saturn.ps1").is_file() and (parent / "services" / "saturn" / "pyproject.toml").is_file():
             return parent
-    raise ValueError("The Windows launcher requires the Saturn checkout; its scripts could not be found.")
+    raise ValueError("The Saturn launcher requires the checkout; its scripts could not be found.")
 
 
 def _launcher_command(action: str, *, port: int | None, timeout: int, json_output: bool) -> tuple[list[str], Path]:
@@ -45,6 +49,58 @@ def _launcher_command(action: str, *, port: int | None, timeout: int, json_outpu
 def run_launcher(action: str, *, port: int | None, timeout: int, json_output: bool) -> int:
     command, root = _launcher_command(action, port=port, timeout=timeout, json_output=json_output)
     return subprocess.run(command, check=False, cwd=root).returncode
+
+
+def linux_service_unit(port: int) -> str:
+    return f"saturn-mcp-{port}.service"
+
+
+def _systemd_environment() -> dict[str, str]:
+    environment = {key: value for key, value in os.environ.items() if key not in _CLIENT_ENV}
+    if sys.platform == "win32" or environment.get("DBUS_SESSION_BUS_ADDRESS") or environment.get("XDG_RUNTIME_DIR"):
+        return environment
+    # MCP clients can omit these session variables when spawning stdio servers.
+    uid = os.getuid()
+    runtime = Path("/run/user") / str(uid)
+    try:
+        directory = runtime.lstat()
+        bus = (runtime / "bus").lstat()
+    except OSError:
+        return environment
+    if (stat.S_ISDIR(directory.st_mode) and directory.st_uid == uid and not directory.st_mode & 0o077
+            and stat.S_ISSOCK(bus.st_mode) and bus.st_uid == uid):
+        environment["XDG_RUNTIME_DIR"] = str(runtime)
+    return environment
+
+
+def start_linux(*, home: Path, host: str, port: int) -> None:
+    """Request one transient user service for this port and let the bridge check readiness."""
+    run = shutil.which("systemd-run")
+    control = shutil.which("systemctl")
+    fallback = "A user systemd session is required for automatic startup. Run `saturn serve` in a terminal."
+    if run is None or control is None:
+        raise ValueError(fallback)
+    unit = linux_service_unit(port)
+    command = [
+        run, "--user", f"--unit={unit}", "--collect", "--property=Type=exec",
+        f"--property=UnsetEnvironment={' '.join(_CLIENT_ENV)}",
+        f"--working-directory={project_root()}", f"--setenv=SATURN_HOME={home}",
+        "--", sys.executable, "-I", "-m", "saturn.bootstrap.cli", "serve", "--host", host, "--port", str(port),
+    ]
+    environment = _systemd_environment()
+    try:
+        result = subprocess.run(command, env=environment, stdin=subprocess.DEVNULL, capture_output=True, timeout=10, check=False)
+        if result.returncode == 0:
+            return
+        # A simultaneous bridge can create the unit before this request reaches the manager.
+        state = subprocess.run([control, "--user", "show", "--property=ActiveState", "--value", unit],
+                               env=environment, stdin=subprocess.DEVNULL, capture_output=True, timeout=5, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        raise ValueError(fallback) from None
+    if state.returncode != 0:
+        raise ValueError(fallback)
+    if state.stdout.strip() not in {b"active", b"activating", b"reloading"}:
+        raise ValueError(f"Could not start {unit}. Check `journalctl --user -u {unit}` or run `saturn serve`.")
 
 
 def start_quietly(*, port: int | None = None, timeout: int = 30) -> None:

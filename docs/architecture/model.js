@@ -5264,7 +5264,7 @@ window.ARCH_MODEL = {
                   "id": "service_start",
                   "name": "Service start",
                   "kind": "event",
-                  "trigger": "The foreground or Windows-managed server starts",
+                  "trigger": "The Saturn server starts in the foreground or under a platform launcher",
                   "code": [
                     "services/saturn/src/saturn/bootstrap/app.py",
                     "services/saturn/src/saturn/bootstrap/cli.py",
@@ -5423,24 +5423,34 @@ window.ARCH_MODEL = {
                       "id": "bridge_startable",
                       "name": "Automatic startup available",
                       "kind": "decision",
-                      "test": "No explicit SATURN_URL is set and the bridge runs on Windows",
+                      "test": "No explicit SATURN_URL is set, a local credential is available, and the platform has a supported launcher",
                       "branches": {
                         "startable": "saturn.bridge.stdio.upstream.bridge_start",
                         "otherwise": "saturn.bridge.stdio.upstream.bridge_error"
                       },
-                      "code": "services/saturn/src/saturn/transport/stdio_bridge.py"
+                      "code": "services/saturn/src/saturn/bootstrap/cli.py"
                     },
                     {
                       "id": "bridge_start",
                       "name": "Start this checkout and wait for readiness",
                       "kind": "step",
                       "rules": [
-                        "The bridge waits up to 45 s after starting the service."
+                        "After the launcher returns, the bridge waits up to 45 s for service health.",
+                        "On Linux, use one transient user service per listen port. Concurrent bridges wait for the same service.",
+                        "Start the server with the checkout interpreter and the resolved Saturn home and loopback address.",
+                        "The server reads secrets from Saturn home. The launcher passes no client token or model API key to systemd.",
+                        "Use the user journal for service logs. Keep server output off the MCP streams."
                       ],
                       "in": "tool_call",
                       "out": "service_state",
                       "does": "Start this checkout and wait for readiness",
-                      "code": "services/saturn/src/saturn/transport/stdio_bridge.py"
+                      "choice": "Keep Windows startup. Use a transient user systemd service on Linux.",
+                      "why": "The user service manager keeps one process across concurrent client launches and after a client disconnects.",
+                      "failure": "Report startup failure with the journal location. On Linux without a user service manager, direct the user to saturn serve.",
+                      "code": [
+                        "services/saturn/src/saturn/bootstrap/launcher.py",
+                        "services/saturn/src/saturn/transport/stdio_bridge.py"
+                      ]
                     },
                     {
                       "id": "bridge_workspace",
@@ -10619,7 +10629,7 @@ window.ARCH_MODEL = {
     },
     {
       "id": "stdio_windows_start",
-      "name": "Windows bridge starts a stopped local service",
+      "name": "Bridge starts a stopped local service on a supported platform",
       "type": "call",
       "paths": [
         "clients -> saturn.bridge.stdio.bridge_receive -> saturn.bridge.stdio.bridge_token -> saturn.bridge.stdio.upstream.bridge_health -> saturn.bridge.stdio.upstream.bridge_startable -> saturn.bridge.stdio.upstream.bridge_start -> saturn.bridge.stdio.upstream.bridge_health -> saturn.bridge.stdio.upstream.bridge_workspace -> saturn.bridge.stdio.upstream.bridge_forward -> saturn.service.ingress.ingress_host -> saturn.service.ingress.ingress_configured -> saturn.service.ingress.ingress_token -> saturn.service.ingress.protocol.mcp_method -> saturn.service.ingress.protocol.tool_catalog -> saturn.bridge.stdio.upstream.bridge_reply -> clients"

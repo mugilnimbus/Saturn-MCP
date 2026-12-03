@@ -18,6 +18,7 @@ import asyncio
 import logging
 import os
 import sys
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +29,7 @@ def _run_stdio(harness: str | None) -> int:
     The token comes from the harness's credential file (`--harness <handle>`) or SATURN_TOKEN, never from
     Saturn's `.env`. SATURN_URL points the bridge at a Saturn it should not try to start.
     """
-    from saturn.bootstrap.launcher import start_quietly
+    from saturn.bootstrap.launcher import linux_service_unit, start_linux, start_quietly
     from saturn.infrastructure.config import get_settings
     from saturn.infrastructure.credential_files import CredentialFiles
     from saturn.transport.stdio_bridge import ServiceGuard, run_bridge
@@ -44,10 +45,19 @@ def _run_stdio(harness: str | None) -> int:
                    f"or run `saturn connect` again. [unauthorized]")
     base = os.environ.get("SATURN_URL", "").strip().rstrip("/")
     starter = None
+    start_hint = "Check that the configured Saturn endpoint is running."
     if not base:
         base = settings.base_url
-        starter = start_quietly if os.name == "nt" else None
-    asyncio.run(run_bridge(f"{base}/mcp", token, ServiceGuard(base, starter), workspace=str(Path.cwd()), missing_token=missing))
+        start_hint = "Run `saturn serve` in a terminal."
+        if token and os.name == "nt":
+            starter = start_quietly
+            start_hint = "Check `saturn logs` or run `saturn serve` in a terminal."
+        elif token and sys.platform.startswith("linux"):
+            starter = partial(start_linux, home=settings.home, host=settings.host, port=settings.port)
+            unit = linux_service_unit(settings.port)
+            start_hint = f"Check `journalctl --user -u {unit}` or run `saturn serve` in a terminal."
+    guard = ServiceGuard(base, starter, start_hint=start_hint)
+    asyncio.run(run_bridge(f"{base}/mcp", token, guard, workspace=str(Path.cwd()), missing_token=missing))
     return 0
 
 
@@ -98,7 +108,7 @@ def _parser() -> argparse.ArgumentParser:
     serve.add_argument("--port", type=int)
     serve.add_argument("--control-dir", type=Path, help=argparse.SUPPRESS)
 
-    stdio = sub.add_parser("stdio", help="MCP on stdin/stdout for a client that starts a command; starts Saturn if needed.")
+    stdio = sub.add_parser("stdio", help="MCP on stdin/stdout. Starts local Saturn on Windows or Linux with user systemd.")
     stdio.add_argument("--harness", help="Harness handle whose token file to use.")
     hook = sub.add_parser("hook", help="Relay a shell hook event from a client to Saturn.")
     hook.add_argument("client", choices=("claude", "codex"))

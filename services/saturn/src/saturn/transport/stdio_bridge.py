@@ -48,17 +48,19 @@ async def is_healthy(base_url: str) -> bool:
 class ServiceGuard:
     """Makes sure the Saturn service answers before a request is forwarded, starting it once if it is down."""
 
-    def __init__(self, base_url: str, starter: Starter | None, *, wait_s: float = 45.0) -> None:
+    def __init__(self, base_url: str, starter: Starter | None, *, wait_s: float = 45.0,
+                 start_hint: str = "Start it with 'saturn start', then try again.") -> None:
         self._base_url = base_url
         self._starter = starter
         self._wait_s = wait_s
+        self._start_hint = start_hint
         self._lock = asyncio.Lock()
 
     async def ensure(self) -> None:
         if await is_healthy(self._base_url):
             return
         if self._starter is None:
-            raise BridgeError(f"Saturn is not running at {self._base_url}. Start it with 'saturn start', then try again.")
+            raise BridgeError(f"Saturn is not running at {self._base_url}. {self._start_hint}")
         async with self._lock:  # several first requests must not start several servers
             if await is_healthy(self._base_url):
                 return
@@ -67,12 +69,14 @@ class ServiceGuard:
                 await asyncio.to_thread(self._starter)
             except Exception as exc:  # noqa: BLE001 - whatever stopped the start is the message the agent needs
                 raise BridgeError(f"Saturn is not running and could not be started: {exc}") from exc
-            deadline = asyncio.get_running_loop().time() + self._wait_s
-            while asyncio.get_running_loop().time() < deadline:
-                if await is_healthy(self._base_url):
-                    return
-                await asyncio.sleep(0.5)
-            raise BridgeError(f"Saturn was started but did not answer at {self._base_url} within {self._wait_s:.0f} s.")
+            try:
+                async with asyncio.timeout(self._wait_s):
+                    while not await is_healthy(self._base_url):
+                        await asyncio.sleep(0.5)
+            except TimeoutError:
+                raise BridgeError(
+                    f"Saturn did not answer at {self._base_url} within {self._wait_s:.0f} s. {self._start_hint}"
+                ) from None
 
 
 def _bridge_error(exc: BaseException) -> BridgeError | None:
@@ -128,7 +132,7 @@ class Bridge:
                                                                       "Accept": "application/json, text/event-stream"})
                 status = answer.status_code
         except httpx.HTTPError:
-            return "Saturn stopped answering during the request. Try again; it is started on demand."
+            return "Saturn stopped answering during the request. Check that the service is running, then try again."
         if status == 401:
             return ("Saturn rejected the harness token (wrong, revoked, disabled, or expired). Check the harness on "
                     "Saturn's Connections page or run `saturn doctor`. [unauthorized]")
@@ -171,14 +175,15 @@ async def run_bridge(mcp_url: str, token: str, guard: ServiceGuard, *, warm_up: 
     """Serve MCP on stdin and stdout until the client closes the stream."""
     server = Bridge(mcp_url, token, guard, workspace=workspace, missing_token=missing_token).server()
     # Start Saturn while the client is still initializing, so its first real request does not wait for it.
-    warm = asyncio.create_task(_quietly(warm_up or guard.ensure))
+    warm = asyncio.create_task(_quietly(warm_up or guard.ensure)) if token else None
     try:
         async with stdio_server() as (read, write):
             await server.run(read, write, server.create_initialization_options())
     finally:
-        warm.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await warm
+        if warm is not None:
+            warm.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await warm
 
 
 async def _quietly(action: Callable[[], Awaitable[None]]) -> None:
