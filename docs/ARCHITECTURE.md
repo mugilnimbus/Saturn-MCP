@@ -17,7 +17,14 @@ The [checked architecture model](architecture/index.html) owns Saturn's boundari
 | Client configuration | Store each client's Saturn registration and optional hooks | Client-owned files. Saturn writes its entries after confirmation |
 | Local model server | Answer constrained model requests | Model execution and loaded instances |
 
-See [API contracts](API.md) for wire and configuration formats. See [security](SECURITY.md) for trust boundaries and limits. The [shared service decision](adr/0001-share-the-local-service.md) records why the transports share one local service.
+See [API contracts](API.md) for wire and configuration formats. See [security](SECURITY.md) for trust boundaries and limits.
+
+| Decision record | Scope |
+|---|---|
+| [Share the local service](adr/0001-share-the-local-service.md) | Transport, execution, and stored evidence |
+| [Enforce access in the local service](adr/0002-enforce-access-in-the-local-service.md) | Local ownership and permissions |
+| [Keep the model optional](adr/0003-keep-the-model-optional.md) | Model-free operation and evidence review |
+| [Use one versioned benchmark corpus](adr/0004-use-one-versioned-benchmark-corpus.md) | Reproducible evaluation and review |
 
 ## Service layers
 
