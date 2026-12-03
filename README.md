@@ -389,6 +389,7 @@ Run these commands from the project root:
 
 | Development topic | Detail |
 |---|---|
+| Repository | Develop and test in this repository. Keep local project notes in `private/`, which Git ignores |
 | Frontend | The Vite server forwards `/api` to port 9000. Browser developer tools inspect requests and console errors |
 | API docs | `http://127.0.0.1:9000/api/docs` while Saturn runs |
 | Development data | Use a separate `SATURN_HOME` under `var/`, with the same home for administration commands. Stop that service before removing its home |

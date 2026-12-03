@@ -22,6 +22,10 @@ coverage/
 .spikes/*/.venv/
 graphify-out/
 
+# Local notes and worktrees
+/private/
+/.worktrees/
+
 # Tool and editor folders, never committed
 .claude/
 .codex/
